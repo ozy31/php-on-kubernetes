@@ -9,7 +9,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "app.name" . }}
-  labels: {{- include "app.labels" . | nindent 4 }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+    {{- include "app.datadogLabels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
@@ -21,7 +23,9 @@ spec:
     matchLabels: {{- include "app.selector" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "app.labels" . | nindent 8 }}
+      labels:
+        {{- include "app.labels" . | nindent 8 }}
+        {{- include "app.datadogLabels" . | nindent 8 }}
       annotations:
         checksum/env: {{ toJson .Values.env | sha256sum | trunc 16 }}
         {{- if and .Values.autoscaling.enabled (eq .Values.autoscaling.trigger "prometheus") }}
@@ -67,6 +71,20 @@ spec:
             - { name: FPM_REQUEST_TIMEOUT, value: {{ $f.requestTimeout | quote }} }
             - { name: FPM_SHUTDOWN_TIMEOUT, value: {{ $f.shutdownTimeout | quote }} }
             - { name: PHP_MEMORY_LIMIT, value: {{ $f.phpMemoryLimit | quote }} }
+            {{- if .Values.datadog.enabled }}
+            # Unified service tagging: the same service/env/version on traces, logs and metrics.
+            - name: DD_AGENT_HOST
+              valueFrom: { fieldRef: { fieldPath: status.hostIP } }
+            - name: DD_SERVICE
+              valueFrom: { fieldRef: { fieldPath: "metadata.labels['tags.datadoghq.com/service']" } }
+            - name: DD_ENV
+              valueFrom: { fieldRef: { fieldPath: "metadata.labels['tags.datadoghq.com/env']" } }
+            - name: DD_VERSION
+              valueFrom: { fieldRef: { fieldPath: "metadata.labels['tags.datadoghq.com/version']" } }
+            - { name: DD_TRACE_SAMPLE_RATE, value: {{ .Values.datadog.sampleRate | quote }} }
+            # Inject trace ids into PHP logs so a log line links to its trace.
+            - { name: DD_LOGS_INJECTION, value: "true" }
+            {{- end }}
             {{- range $k, $v := .Values.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}

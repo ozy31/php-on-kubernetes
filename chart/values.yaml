@@ -48,6 +48,18 @@ ingress:
   host: ""
   annotations: {}
 
+# Datadog unified service tagging and APM. Build the php image with
+# DD_TRACE_VERSION to include the tracer. Traces go to the node's agent
+# (hostPort 8126 of the Datadog DaemonSet).
+datadog:
+  enabled: false
+  service: ""        # default: release name
+  env: prod
+  # Version shown in APM and deployment tracking; default: the php image tag.
+  version: ""
+  # Share of traces kept by the tracer; the agent can sample further.
+  sampleRate: "1.0"
+
 nodeSelector: {}
 tolerations: []
 

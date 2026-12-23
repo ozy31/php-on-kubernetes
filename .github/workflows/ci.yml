@@ -47,6 +47,7 @@ jobs:
           for t in metrics-api prometheus datadog; do
             helm template t chart --set autoscaling.enabled=true --set autoscaling.trigger="$t" \
               --set autoscaling.businessHours.enabled=true --set ingress.enabled=true --set ingress.host=x.example.com \
+              --set datadog.enabled=true \
               | "$RUNNER_TEMP/kubeconform" -strict -summary -schema-location default \
                   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done
@@ -57,6 +58,27 @@ jobs:
             echo "::error::chart rendered 50 workers into 576Mi"; exit 1
           fi
           grep -q "cannot hold fpm.maxChildren=50" err.txt && cat err.txt
+
+  datadog-image:
+    name: php image with the Datadog tracer
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build with DD_TRACE_VERSION and check the extension loads
+        run: |
+          set -euo pipefail
+          docker build --target php --build-arg DD_TRACE_VERSION=2.1.3 -t php-dd .
+          docker run --rm --entrypoint php php-dd -r \
+            'extension_loaded("ddtrace") || exit(1); echo "ddtrace ", phpversion("ddtrace"), PHP_EOL;'
+          # Without an agent the tracer must not break requests or need a writable root filesystem.
+          docker run -d --name fpm -e APP_ENV=ci -e DD_AGENT_HOST=127.0.0.1 --read-only --tmpfs /tmp php-dd
+          sleep 3
+          docker exec fpm fpm-ping && echo "php-fpm with ddtrace answers the liveness ping"
 
   e2e:
     name: e2e on kind (graceful shutdown + autoscaling)

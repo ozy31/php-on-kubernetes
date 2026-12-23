@@ -7,6 +7,14 @@ app.kubernetes.io/version: {{ .Values.image.php.tag | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
+{{- define "app.datadogLabels" -}}
+{{- if .Values.datadog.enabled }}
+tags.datadoghq.com/service: {{ default (include "app.name" .) .Values.datadog.service | quote }}
+tags.datadoghq.com/env: {{ .Values.datadog.env | quote }}
+tags.datadoghq.com/version: {{ default .Values.image.php.tag .Values.datadog.version | quote }}
+{{- end }}
+{{- end }}
+
 {{- define "app.selector" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}
