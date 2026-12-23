@@ -76,9 +76,12 @@ jobs:
           docker run --rm --entrypoint php php-dd -r \
             'extension_loaded("ddtrace") || exit(1); echo "ddtrace ", phpversion("ddtrace"), PHP_EOL;'
           # Without an agent the tracer must not break requests or need a writable root filesystem.
-          docker run -d --name fpm -e APP_ENV=ci -e DD_AGENT_HOST=127.0.0.1 --read-only --tmpfs /tmp php-dd
+          # /sock is an emptyDir in the pod; with a read-only root it must be a tmpfs here.
+          docker run -d --name fpm -e APP_ENV=ci -e DD_AGENT_HOST=127.0.0.1 \
+            --read-only --tmpfs /tmp --tmpfs /sock:uid=82,gid=82 php-dd
           sleep 3
-          docker exec fpm fpm-ping && echo "php-fpm with ddtrace answers the liveness ping"
+          if ! docker exec fpm fpm-ping; then docker logs fpm; exit 1; fi
+          echo "php-fpm with ddtrace answers the liveness ping"
 
   e2e:
     name: e2e on kind (graceful shutdown + autoscaling)
