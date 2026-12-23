@@ -24,6 +24,15 @@ spec:
       labels: {{- include "app.labels" . | nindent 8 }}
       annotations:
         checksum/env: {{ toJson .Values.env | sha256sum | trunc 16 }}
+        {{- if and .Values.autoscaling.enabled (eq .Values.autoscaling.trigger "prometheus") }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /internal/inflight.prom
+        {{- end }}
+        {{- if and .Values.autoscaling.enabled (eq .Values.autoscaling.trigger "datadog") }}
+        ad.datadoghq.com/nginx.checks: |
+          {"openmetrics": {"instances": [{"openmetrics_endpoint": "http://%%host%%:8080/internal/inflight.prom", "namespace": "", "metrics": ["nginx_inflight_requests"]}]}}
+        {{- end }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

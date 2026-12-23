@@ -1,0 +1,82 @@
+{{- with .Values.autoscaling }}
+{{- if .enabled }}
+{{- $name := include "app.name" $ }}
+{{- $target := mulf $.Values.fpm.maxChildren .targetSaturation | ceil | int }}
+{{- if lt $target 1 }}{{ $target = 1 }}{{ end }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $name }}
+  labels: {{- include "app.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ $name }}
+  minReplicaCount: {{ .minReplicas }}
+  maxReplicaCount: {{ .maxReplicas }}
+  {{- if ne .trigger "metrics-api" }}
+  # If the metric cannot be read, hold the current size rather than scaling in blind.
+  # (KEDA supports fallback only for AverageValue triggers, so not for metrics-api.)
+  fallback:
+    failureThreshold: 3
+    replicas: {{ .minReplicas }}
+    behavior: currentReplicasIfHigher
+  {{- end }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - { type: Percent, value: 100, periodSeconds: 15 }
+            - { type: Pods, value: 4, periodSeconds: 15 }
+          selectPolicy: Max
+        scaleDown:
+          stabilizationWindowSeconds: 120
+          policies:
+            - { type: Percent, value: 25, periodSeconds: 60 }
+  triggers:
+    {{- if eq .trigger "metrics-api" }}
+    # One pod's in-flight count per poll, treated as the average: desired =
+    # current x value / target.
+    - type: metrics-api
+      metricType: Value
+      metadata:
+        url: "http://{{ $name }}.{{ $.Release.Namespace }}.svc:{{ $.Values.service.port }}/internal/inflight"
+        valueLocation: in_flight
+        format: json
+        targetValue: {{ $target | quote }}
+    {{- else if eq .trigger "prometheus" }}
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        serverAddress: {{ .prometheus.serverAddress | quote }}
+        query: sum(nginx_inflight_requests{namespace="{{ $.Release.Namespace }}", pod=~"{{ $name }}-.*"})
+        threshold: {{ $target | quote }}
+    {{- else if eq .trigger "datadog" }}
+    - type: datadog
+      metricType: AverageValue
+      authenticationRef:
+        kind: ClusterTriggerAuthentication
+        name: {{ .datadog.authenticationRef }}
+      metadata:
+        query: {{ default (printf "sum:nginx_inflight_requests{kube_deployment:%s}" $name) .datadog.query | quote }}
+        queryValue: {{ $target | quote }}
+        queryAggregator: max
+        age: "60"
+        timeWindowOffset: "30"
+        metricUnavailableValue: "0"
+    {{- else }}
+    {{- fail (printf "autoscaling.trigger must be metrics-api, prometheus or datadog, not %q" .trigger) }}
+    {{- end }}
+    {{- with .businessHours }}
+    {{- if .enabled }}
+    - type: cron
+      metadata:
+        timezone: {{ .timezone }}
+        start: {{ .start | quote }}
+        end: {{ .end | quote }}
+        desiredReplicas: {{ .replicas | quote }}
+    {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,29 @@
+# test/autoscale.sh on kind (1 node), KEDA 2.21.2, metrics-api trigger,
+# fpm.maxChildren=8, targetSaturation=0.7 -> target 6 in flight per pod.
+# 48 connections, every request waits 500 ms (I/O), 120 s.
+
+time     replicas  in-flight/pod  cpu (php containers)
+13:19:52 2         1              2m 3m
+13:20:02 6         5              3m 2m
+13:20:13 6         10             7m 12m 10m 8m 11m 11m
+13:20:23 6         13             7m 12m 10m 8m 11m 11m
+13:20:33 11        6              7m 6m 5m 7m 7m 6m
+13:20:43 11        5              7m 7m 12m 7m 7m 6m 10m 6m 12m 12m 13m
+13:21:14 11        3              5m 4m 5m 6m 6m 5m 5m 5m 6m 5m 5m
+13:21:45 11        4              6m 6m 5m 6m 7m 6m 6m 5m 6m 6m 5m
+13:22:06 11        1              6m 4m 5m 7m 7m 5m 4m 6m 5m 5m 5m
+
+Code 200 : 10655 (100.0 %)
+All done 10655 calls (plus 48 warmup) 540.652 ms avg, 88.4 qps
+max ready replicas: 11 (min 2)
+
+# Every php container stayed below 15 millicores. A CPU-based HPA at any
+# sensible target (60-80% of a 250m request) would have stayed at 2 pods,
+# and with 16 workers for 48 concurrent requests the average latency would
+# have been about 1.5 s instead of 0.54 s.
+
+# Earlier run with keepalive connections: KEDA also went 2 -> 11, but the
+# 48 connections stayed pinned to the two original pods (kube-proxy balances
+# per connection), the new pods idled and the average was 1.5 s. Per-request
+# balancing (ALB, ingress controller) or short-lived connections are needed
+# for scale-out to help.
