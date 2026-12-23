@@ -1,0 +1,6 @@
+apiVersion: v2
+name: php-fpm-app
+description: PHP-FPM + nginx in one pod, with graceful shutdown and saturation-based autoscaling.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

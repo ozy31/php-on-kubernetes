@@ -1,0 +1,55 @@
+replicaCount: 2
+
+image:
+  php:
+    repository: php-on-kubernetes-php
+    tag: dev
+  nginx:
+    repository: php-on-kubernetes-nginx
+    tag: dev
+  pullPolicy: IfNotPresent
+
+env:
+  APP_ENV: prod
+
+fpm:
+  # Fixed pool (pm = static). Each worker can grow to roughly workerMemoryMiB;
+  # the chart refuses to render if the php container's memory limit cannot
+  # hold maxChildren workers plus the master and opcache (overheadMiB).
+  maxChildren: 8
+  workerMemoryMiB: 48
+  overheadMiB: 160
+  phpMemoryLimit: 128M
+  requestTimeout: 30s
+  # How long running requests may take to finish after shutdown starts.
+  shutdownTimeout: 20s
+
+# Seconds to keep serving after the pod is marked Terminating, so load
+# balancers and kube-proxy stop sending traffic before the processes quit.
+drainSeconds: 5
+
+resources:
+  php:
+    requests: { cpu: 250m, memory: 576Mi }
+    limits: { memory: 576Mi }
+  nginx:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+service:
+  port: 80
+
+podDisruptionBudget:
+  maxUnavailable: 1
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+
+nodeSelector: {}
+tolerations: []
+
+autoscaling:
+  enabled: false

@@ -1,0 +1,118 @@
+{{- $f := .Values.fpm }}
+{{- $limit := include "app.mib" .Values.resources.php.limits.memory | int }}
+{{- $needed := add (mul $f.maxChildren $f.workerMemoryMiB) $f.overheadMiB | int }}
+{{- if lt $limit $needed }}
+{{- fail (printf "php memory limit %dMi cannot hold fpm.maxChildren=%d x %dMi + %dMi overhead = %dMi; raise the limit or lower maxChildren" $limit (int $f.maxChildren) (int $f.workerMemoryMiB) (int $f.overheadMiB) $needed) }}
+{{- end }}
+{{- $shutdown := include "app.seconds" $f.shutdownTimeout | int }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "app.name" . }}
+  labels: {{- include "app.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    rollingUpdate: { maxSurge: 25%, maxUnavailable: 0 }
+  selector:
+    matchLabels: {{- include "app.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "app.labels" . | nindent 8 }}
+      annotations:
+        checksum/env: {{ toJson .Values.env | sha256sum | trunc 16 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # drain + php-fpm's own graceful window + margin. Past this, the kubelet sends SIGKILL.
+      terminationGracePeriodSeconds: {{ add .Values.drainSeconds $shutdown 10 }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "app.selector" . | nindent 14 }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "app.selector" . | nindent 14 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: php
+          image: "{{ .Values.image.php.repository }}:{{ .Values.image.php.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - { name: FPM_MAX_CHILDREN, value: {{ $f.maxChildren | quote }} }
+            - { name: FPM_REQUEST_TIMEOUT, value: {{ $f.requestTimeout | quote }} }
+            - { name: FPM_SHUTDOWN_TIMEOUT, value: {{ $f.shutdownTimeout | quote }} }
+            - { name: PHP_MEMORY_LIMIT, value: {{ $f.phpMemoryLimit | quote }} }
+            {{- range $k, $v := .Values.env }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          resources: {{- toYaml .Values.resources.php | nindent 12 }}
+          # Only a hung php-fpm restarts the container. A slow database must not.
+          livenessProbe:
+            exec: { command: ["fpm-ping"] }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            # The kubelet stops containers with SIGTERM, which makes php-fpm kill its
+            # workers mid-request. Instead: keep serving while endpoints are removed,
+            # then SIGQUIT (graceful: finish running requests, up to
+            # process_control_timeout) and wait for the master to exit.
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ .Values.drainSeconds }}; kill -QUIT 1; while kill -0 1 2>/dev/null; do sleep 1; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: sock, mountPath: /sock }
+            - { name: php-tmp, mountPath: /tmp }
+        - name: nginx
+          image: "{{ .Values.image.nginx.repository }}:{{ .Values.image.nginx.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          resources: {{- toYaml .Values.resources.nginx | nindent 12 }}
+          livenessProbe:
+            httpGet: { path: /livez, port: http }
+            periodSeconds: 10
+          # Readiness goes through nginx to PHP: the pod only gets traffic when both work.
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          lifecycle:
+            # Same idea for nginx: SIGTERM is a fast shutdown, SIGQUIT lets open requests finish.
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ .Values.drainSeconds }}; nginx -s quit; while pgrep -x nginx >/dev/null; do sleep 1; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: sock, mountPath: /sock }
+            - { name: nginx-tmp, mountPath: /tmp }
+            - { name: nginx-cache, mountPath: /var/cache/nginx }
+      volumes:
+        - { name: sock, emptyDir: { medium: Memory, sizeLimit: 1Mi } }
+        - { name: php-tmp, emptyDir: { sizeLimit: 64Mi } }
+        - { name: nginx-tmp, emptyDir: { sizeLimit: 64Mi } }
+        - { name: nginx-cache, emptyDir: { sizeLimit: 64Mi } }
