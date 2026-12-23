@@ -1,0 +1,5 @@
+#!/bin/sh
+# Liveness: ask php-fpm itself over FastCGI. Independent of nginx and of the
+# application's dependencies, so only a hung php-fpm restarts the container.
+exec env SCRIPT_NAME=/fpm-ping SCRIPT_FILENAME=/fpm-ping REQUEST_METHOD=GET \
+  cgi-fcgi -bind -connect /sock/php-fpm.sock 2>/dev/null | grep -q pong
