@@ -1,0 +1,121 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KEDA_VERSION: 2.21.2
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: PHP syntax
+        run: find app -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+          # DL3018: apk packages are pinned by the base image tag; fcgi has no stable version string across Alpine releases.
+          ignore: DL3018
+
+      - name: shellcheck
+        run: shellcheck test/*.sh docker/php/fpm-ping
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: helm lint and schema validation
+        run: |
+          set -euo pipefail
+          curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP" kubeconform
+          helm lint chart --strict
+          for t in metrics-api prometheus datadog; do
+            helm template t chart --set autoscaling.enabled=true --set autoscaling.trigger="$t" \
+              --set autoscaling.businessHours.enabled=true --set ingress.enabled=true --set ingress.host=x.example.com \
+              | "$RUNNER_TEMP/kubeconform" -strict -summary -schema-location default \
+                  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done
+
+      - name: Sizing guard refuses an impossible pool
+        run: |
+          if helm template t chart --set fpm.maxChildren=50 > /dev/null 2>err.txt; then
+            echo "::error::chart rendered 50 workers into 576Mi"; exit 1
+          fi
+          grep -q "cannot hold fpm.maxChildren=50" err.txt && cat err.txt
+
+  e2e:
+    name: e2e on kind (graceful shutdown + autoscaling)
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: pok
+
+      - name: Build images and load them into kind
+        run: |
+          docker build --target php -t php-on-kubernetes-php:ci .
+          docker build --target nginx -t php-on-kubernetes-nginx:ci .
+          kind load docker-image php-on-kubernetes-php:ci php-on-kubernetes-nginx:ci --name pok
+
+      - name: Install KEDA and metrics-server
+        run: |
+          helm repo add kedacore https://kedacore.github.io/charts
+          helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+          helm install keda kedacore/keda -n keda --create-namespace --version "$KEDA_VERSION" --wait
+          helm install metrics-server metrics-server/metrics-server -n kube-system \
+            --set 'args={--kubelet-insecure-tls}' --wait
+
+      - name: Install the chart
+        run: |
+          helm install app chart --wait --timeout 5m \
+            --set image.php.tag=ci --set image.nginx.tag=ci --set image.pullPolicy=Never \
+            --set resources.php.requests.cpu=50m --set autoscaling.enabled=true
+          kubectl get pods,scaledobject,hpa
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          kubectl run curl --image=curlimages/curl:8.11.1 --restart=Never --command -- sleep 3600
+          kubectl wait --for=condition=Ready pod/curl --timeout=120s
+          for p in /api /readyz /internal/inflight /metrics; do
+            echo "== $p"; kubectl exec curl -- curl -sf "http://app$p"; echo
+          done
+          kubectl exec curl -- curl -s -o /dev/null -w '%{http_code}\n' http://app/nope | grep -qx 404
+
+      - name: Graceful shutdown keeps an in-flight request
+        run: test/graceful-shutdown.sh app 4000
+
+      - name: KEDA scales on saturation while CPU stays low
+        run: test/autoscale.sh app 90 48 500
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl describe scaledobject app || true
+          kubectl logs -n keda deploy/keda-operator --tail=100 || true
+          kubectl logs deploy/app -c php --tail=50 || true
+          kubectl logs deploy/app -c nginx --tail=50 || true
