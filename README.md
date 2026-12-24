@@ -87,6 +87,22 @@ test/autoscale.sh app 120 48 500
 `--kubelet-insecure-tls`). Without it the CPU column shows `n/a` and the
 test still runs.
 
+## Releases
+
+A `v*.*.*` tag publishes to GHCR:
+
+- `ghcr.io/ozy31/php-on-kubernetes-php` and `-nginx`, multi-arch (amd64 and arm64),
+  with SBOM and provenance attestations and a keyless cosign signature;
+- the chart as `oci://ghcr.io/ozy31/charts/php-fpm-app`, with its image
+  defaults pointing at the same release.
+
+```bash
+helm install app oci://ghcr.io/ozy31/charts/php-fpm-app --version 0.1.0
+cosign verify ghcr.io/ozy31/php-on-kubernetes-php:0.1.0 \
+  --certificate-identity-regexp 'https://github.com/ozy31/php-on-kubernetes/.github/workflows/release.yml@refs/tags/.*' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 ## Design
 
 ### Two containers, one pod, a unix socket
