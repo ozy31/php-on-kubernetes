@@ -1,0 +1,25 @@
+{{- with .Values.podMonitor }}
+{{- if .enabled }}
+# For the Prometheus Operator: scrapes nginx's in-flight gauge (the scaling signal) and
+# php-fpm's pool metrics from every pod. The prometheus trigger and dashboards use them.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "app.name" $ }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels: {{- include "app.selector" $ | nindent 6 }}
+  podMetricsEndpoints:
+    - port: http
+      path: /internal/inflight.prom
+      interval: {{ .interval }}
+    - port: http
+      path: /metrics
+      interval: {{ .interval }}
+{{- end }}
+{{- end }}

@@ -60,6 +60,14 @@ datadog:
   # Share of traces kept by the tracer; the agent can sample further.
   sampleRate: "1.0"
 
+# Prometheus Operator PodMonitor for /internal/inflight.prom and /metrics.
+# Use with autoscaling.trigger=prometheus instead of the scrape annotations.
+podMonitor:
+  enabled: false
+  interval: 15s
+  # Extra labels, e.g. to match the Prometheus podMonitorSelector (release: kube-prometheus-stack).
+  labels: {}
+
 # Restrict who may reach the pods. Needs a CNI that enforces NetworkPolicy
 # (VPC CNI with network policy enabled, Cilium, Calico; kind's kindnet does).
 networkPolicy:

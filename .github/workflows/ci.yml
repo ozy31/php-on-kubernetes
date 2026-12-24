@@ -47,7 +47,7 @@ jobs:
           for t in metrics-api prometheus datadog; do
             helm template t chart --set autoscaling.enabled=true --set autoscaling.trigger="$t" \
               --set autoscaling.businessHours.enabled=true --set ingress.enabled=true --set ingress.host=x.example.com \
-              --set datadog.enabled=true --set networkPolicy.enabled=true \
+              --set datadog.enabled=true --set networkPolicy.enabled=true --set podMonitor.enabled=true \
               | "$RUNNER_TEMP/kubeconform" -strict -summary -schema-location default \
                   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done

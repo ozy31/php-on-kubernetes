@@ -28,7 +28,7 @@ spec:
         {{- include "app.datadogLabels" . | nindent 8 }}
       annotations:
         checksum/env: {{ toJson .Values.env | sha256sum | trunc 16 }}
-        {{- if and .Values.autoscaling.enabled (eq .Values.autoscaling.trigger "prometheus") }}
+        {{- if and .Values.autoscaling.enabled (eq .Values.autoscaling.trigger "prometheus") (not .Values.podMonitor.enabled) }}
         prometheus.io/scrape: "true"
         prometheus.io/port: "8080"
         prometheus.io/path: /internal/inflight.prom
