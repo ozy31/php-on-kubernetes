@@ -52,6 +52,16 @@ jobs:
                   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done
 
+      - name: Values schema rejects bad input
+        run: |
+          set -euo pipefail
+          for bad in fpm.maxChildren=0 fpm.requestTimeout=30 autoscaling.trigger=cpu autoscaling.targetSaturation=1.5; do
+            if helm template t chart --set "$bad" > /dev/null 2>&1; then
+              echo "::error::schema accepted $bad"; exit 1
+            fi
+            echo "rejected: $bad"
+          done
+
       - name: Sizing guard refuses an impossible pool
         run: |
           if helm template t chart --set fpm.maxChildren=50 > /dev/null 2>err.txt; then
