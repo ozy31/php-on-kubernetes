@@ -69,6 +69,14 @@ jobs:
           fi
           grep -q "cannot hold fpm.maxChildren=50" err.txt && cat err.txt
 
+  # Reuses the PHP template from platform-ci-templates: composer validate/audit, PHPStan (level max), PHPUnit.
+  php:
+    uses: ozy31/platform-ci-templates/.github/workflows/php-service-ci.yml@c547279c068d287b05fd0f1f243751a96b910b27 # main
+    permissions:
+      contents: read
+    with:
+      coverage-min: 70
+
   datadog-image:
     name: php image with the Datadog tracer
     needs: lint

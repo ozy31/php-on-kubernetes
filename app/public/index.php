@@ -11,6 +11,7 @@ use App\Health;
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = is_string($uri) ? (parse_url($uri, PHP_URL_PATH) ?: '/') : '/';
 
+/** @param array<string, mixed> $body */
 function json(int $code, array $body): void
 {
     http_response_code($code);
@@ -36,7 +37,8 @@ switch ($path) {
     // A typical request: a little CPU and a lot of waiting (database, cache, other services).
     // ?ms= sets the wait, so a load test can show the difference between CPU and saturation.
     case '/api/work':
-        $ms = min(5000, max(0, (int) ($_GET['ms'] ?? 100)));
+        $raw = $_GET['ms'] ?? '100';
+        $ms = min(5000, max(0, is_numeric($raw) ? (int) $raw : 100));
         $hash = hash('sha256', random_bytes(64));
         usleep($ms * 1000);
         json(200, ['waited_ms' => $ms, 'pod' => gethostname(), 'hash' => substr($hash, 0, 12)]);

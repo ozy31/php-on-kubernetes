@@ -19,13 +19,25 @@ final class Fpm
     public static function status(): array
     {
         $s = function_exists('fpm_get_status') ? fpm_get_status() : false;
-        if ($s === false) {
+
+        return self::fromStatus($s === false ? [] : $s);
+    }
+
+    /**
+     * The arithmetic, separate from fpm_get_status() so it can be tested without php-fpm.
+     *
+     * @param array<string, mixed> $s fpm_get_status() output
+     * @return array{active: int, total: int, busy_percent: float, listen_queue: int, saturation_percent: float, max_children_reached: int}
+     */
+    public static function fromStatus(array $s): array
+    {
+        if (!isset($s['active-processes'], $s['total-processes'])) {
             return ['active' => 0, 'total' => 0, 'busy_percent' => 0.0, 'listen_queue' => 0, 'saturation_percent' => 0.0, 'max_children_reached' => 0];
         }
-        // This request occupies a worker itself; do not count it.
-        $active = max(0, (int) $s['active-processes'] - 1);
-        $total = max(1, (int) $s['total-processes']);
-        $queue = (int) $s['listen-queue'];
+        // The request reading the status occupies a worker itself; do not count it.
+        $active = max(0, self::int($s['active-processes']) - 1);
+        $total = max(1, self::int($s['total-processes']));
+        $queue = self::int($s['listen-queue'] ?? 0);
 
         return [
             'active' => $active,
@@ -33,10 +45,15 @@ final class Fpm
             'busy_percent' => round($active * 100 / $total, 1),
             'listen_queue' => $queue,
             // Busy workers plus queued requests, per worker. Above 100 the pod is overloaded,
-            // and the number says by how much, so the HPA can scale proportionally.
+            // and the number says by how much.
             'saturation_percent' => round(($active + $queue) * 100 / $total, 1),
-            'max_children_reached' => (int) $s['max-children-reached'],
+            'max_children_reached' => self::int($s['max-children-reached'] ?? 0),
         ];
+    }
+
+    private static function int(mixed $v): int
+    {
+        return is_numeric($v) ? (int) $v : 0;
     }
 
     /** Prometheus text format for the same numbers. */
