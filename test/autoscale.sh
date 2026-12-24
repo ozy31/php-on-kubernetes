@@ -20,7 +20,7 @@ end=$(( $(date +%s) + SECS + 20 ))
 while (( $(date +%s) < end )); do
   r="$(k get deploy "$REL" -o jsonpath='{.status.readyReplicas}')"; r="${r:-0}"
   inflight="$(k get --raw "/api/v1/namespaces/default/services/$REL:http/proxy/internal/inflight" 2>/dev/null | jq -r .in_flight 2>/dev/null || echo ?)"
-  cpu="$(k top pod -l app.kubernetes.io/instance="$REL" --containers --no-headers 2>/dev/null | awk '$2=="php"{print $3}' | tr '\n' ' ')"
+  cpu="$(k top pod -l app.kubernetes.io/instance="$REL" --containers --no-headers 2>/dev/null | awk '$2=="php"{print $3}' | tr '\n' ' ' || true)" 
   printf '%-8s %-9s %-14s %s\n' "$(date +%H:%M:%S)" "$r" "$inflight" "${cpu:-n/a}"
   (( r > max )) && max=$r
   sleep 10
