@@ -47,7 +47,7 @@ jobs:
           for t in metrics-api prometheus datadog; do
             helm template t chart --set autoscaling.enabled=true --set autoscaling.trigger="$t" \
               --set autoscaling.businessHours.enabled=true --set ingress.enabled=true --set ingress.host=x.example.com \
-              --set datadog.enabled=true \
+              --set datadog.enabled=true --set networkPolicy.enabled=true \
               | "$RUNNER_TEMP/kubeconform" -strict -summary -schema-location default \
                   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done
@@ -145,6 +145,9 @@ jobs:
 
       - name: KEDA scales on saturation while CPU stays low
         run: test/autoscale.sh app 90 48 500
+
+      - name: NetworkPolicy allows the namespace and KEDA, blocks others
+        run: test/networkpolicy.sh app
 
       - name: Diagnostics
         if: failure()

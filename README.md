@@ -198,6 +198,16 @@ long-lived connections need client-side balancing or a connection lifetime.
   Traces, logs, metrics and deployment events then share one
   service/env/version.
 
+### Network policy
+
+`networkPolicy.enabled=true` lets only the pod's own namespace, listed
+ingress namespaces or CIDRs (for an ALB in IP mode, the VPC CIDR), and
+KEDA (plus Prometheus with that trigger) reach port 8080. CI enables it on
+kind and checks that a caller in the same namespace gets HTTP 200, a caller
+in another namespace cannot connect, the ScaledObject still reads its
+metric, and the probes keep the pods Ready. Egress is left open on purpose:
+database and API addresses differ per environment.
+
 ### Security
 
 Both containers run as numeric non-root uids with read-only root

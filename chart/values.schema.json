@@ -168,6 +168,36 @@
           "pattern": "^(0(\\.[0-9]+)?|1(\\.0+)?)$"
         }
       }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "allowSameNamespace": {
+          "type": "boolean"
+        },
+        "ingressNamespaces": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ingressCIDRs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9.]+/[0-9]{1,2}$"
+          }
+        },
+        "kedaNamespace": {
+          "type": "string"
+        },
+        "prometheusNamespace": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {

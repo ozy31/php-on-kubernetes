@@ -1,0 +1,39 @@
+{{- with .Values.networkPolicy }}
+{{- if .enabled }}
+# Only listed sources may reach the pod port. Egress is not restricted here: PHP apps call
+# databases, caches and APIs whose addresses differ per environment; add an egress policy
+# per environment when those are known.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "app.name" $ }}
+  labels: {{- include "app.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "app.selector" $ | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { port: http, protocol: TCP }
+      from:
+        {{- if .allowSameNamespace }}
+        - podSelector: {}
+        {{- end }}
+        {{- range .ingressNamespaces }}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ . | quote }} }
+        {{- end }}
+        {{- if $.Values.autoscaling.enabled }}
+        # KEDA polls /internal/inflight (metrics-api) or Prometheus scrapes /internal/inflight.prom.
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .kedaNamespace | quote }} }
+        {{- if eq $.Values.autoscaling.trigger "prometheus" }}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .prometheusNamespace | quote }} }
+        {{- end }}
+        {{- end }}
+        {{- range .ingressCIDRs }}
+        - ipBlock: { cidr: {{ . | quote }} }
+        {{- end }}
+{{- end }}
+{{- end }}
