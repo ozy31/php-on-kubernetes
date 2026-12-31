@@ -15,6 +15,12 @@ tags.datadoghq.com/version: {{ default .Values.image.php.tag .Values.datadog.ver
 {{- end }}
 {{- end }}
 
+{{- define "app.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}{{ default (include "app.name" .) .Values.serviceAccount.name }}
+{{- else -}}{{ default "default" .Values.serviceAccount.name }}
+{{- end -}}
+{{- end }}
+
 {{- define "app.selector" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}

@@ -90,6 +90,13 @@ networkPolicy:
 nodeSelector: {}
 tolerations: []
 
+# Off: the pod runs as the namespace's default ServiceAccount. Create one when
+# the app needs AWS (Pod Identity association or IRSA role-arn annotation).
+serviceAccount:
+  create: false
+  name: ""           # default: release name when created, "default" otherwise
+  annotations: {}
+
 # `helm test` smoke pod (templates/tests/smoke.yaml).
 tests:
   enabled: true

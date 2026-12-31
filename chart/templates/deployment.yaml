@@ -44,6 +44,7 @@ spec:
           {"openmetrics": {"instances": [{"openmetrics_endpoint": "http://%%host%%:8080/internal/inflight.prom", "namespace": "", "metrics": ["nginx_inflight_requests"]}]}}
         {{- end }}
     spec:
+      serviceAccountName: {{ include "app.serviceAccountName" . }}
       automountServiceAccountToken: false
       enableServiceLinks: false
       # drain + php-fpm's own graceful window + margin. Past this, the kubelet sends SIGKILL.
