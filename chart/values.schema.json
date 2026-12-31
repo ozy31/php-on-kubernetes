@@ -154,6 +154,21 @@
             "prometheus",
             "datadog"
           ]
+        },
+        "scaleDown": {
+          "type": "object",
+          "properties": {
+            "stabilizationWindowSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "percentPerMinute": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
         }
       }
     },

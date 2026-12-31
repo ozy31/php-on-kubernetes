@@ -120,6 +120,12 @@ autoscaling:
   minReplicas: 2
   maxReplicas: 20
   targetSaturation: 0.7
+  # Scale-up is immediate (double or +4 pods every 15s). Scale-down waits for the
+  # highest recommendation of the window, then removes at most this share per minute.
+  # Spiky traffic (cron-driven, push notifications): raise the window.
+  scaleDown:
+    stabilizationWindowSeconds: 120
+    percentPerMinute: 25
   # metrics-api: no dependencies; KEDA polls /internal/inflight through the
   #              Service, i.e. one pod per poll, used as the per-pod average.
   # prometheus:  sums nginx_inflight_requests over all pods (needs a scrape of
