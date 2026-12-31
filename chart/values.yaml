@@ -83,6 +83,15 @@ networkPolicy:
 nodeSelector: {}
 tolerations: []
 
+# Extra pod metadata, e.g. cost-allocation labels or a Vault/Linkerd annotation.
+# Selector labels are fixed; these never change which pods the Service selects.
+podLabels: {}
+podAnnotations: {}
+
+# A PriorityClass for user-facing services, so batch work is preempted first
+# when the cluster is short of capacity and Karpenter has not caught up yet.
+priorityClassName: ""
+
 # KEDA ScaledObject. Scales on in-flight requests per pod as counted by nginx,
 # relative to the php-fpm pool: target = maxChildren x targetSaturation.
 # CPU is a poor signal for PHP: workers mostly wait on I/O, so CPU stays low
