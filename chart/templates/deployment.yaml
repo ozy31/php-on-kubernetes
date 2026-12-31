@@ -97,6 +97,12 @@ spec:
             {{- range $k, $v := .Values.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}
+          {{- with .Values.envFrom }}
+          # Secrets and ConfigMaps (database credentials, API keys). Changing a Secret's
+          # content does not restart pods; roll them, or let a controller such as
+          # External Secrets + Reloader do it.
+          envFrom: {{- toYaml . | nindent 12 }}
+          {{- end }}
           resources: {{- toYaml .Values.resources.php | nindent 12 }}
           # Only a hung php-fpm restarts the container. A slow database must not.
           livenessProbe:

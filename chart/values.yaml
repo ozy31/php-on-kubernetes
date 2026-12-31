@@ -12,6 +12,13 @@ image:
 env:
   APP_ENV: prod
 
+# Whole Secrets/ConfigMaps as environment variables of the php container, e.g.
+#   envFrom:
+#     - secretRef: { name: booking-db }      # DB_HOST, DB_USER, DB_PASSWORD
+#     - configMapRef: { name: booking-flags }
+# Keep secret values out of `env`: those end up in the release manifest.
+envFrom: []
+
 fpm:
   # Fixed pool (pm = static). Each worker can grow to roughly workerMemoryMiB;
   # the chart refuses to render if the php container's memory limit cannot

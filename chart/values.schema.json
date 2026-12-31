@@ -231,6 +231,49 @@
     },
     "priorityClassName": {
       "type": "string"
+    },
+    "envFrom": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "secretRef": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "optional": {
+                "type": "boolean"
+              }
+            }
+          },
+          "configMapRef": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "optional": {
+                "type": "boolean"
+              }
+            }
+          },
+          "prefix": {
+            "type": "string"
+          }
+        },
+        "minProperties": 1,
+        "additionalProperties": false
+      }
     }
   },
   "$defs": {
