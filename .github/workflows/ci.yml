@@ -148,6 +148,23 @@ jobs:
           done
           kubectl exec curl -- curl -s -o /dev/null -w '%{http_code}\n' http://app/nope | grep -qx 404
 
+      - name: Pod hardening holds at runtime
+        run: |
+          set -euo pipefail
+          # No Kubernetes API token in either container, even with a ServiceAccount.
+          for c in php nginx; do
+            if kubectl exec deploy/app -c "$c" -- test -e /var/run/secrets/kubernetes.io/serviceaccount/token; then
+              echo "::error::$c has a service account token mounted"; exit 1
+            fi
+          done
+          # Read-only root filesystem and a non-root uid.
+          if kubectl exec deploy/app -c php -- sh -c 'touch /app/x' 2>/dev/null; then
+            echo "::error::php container can write to its root filesystem"; exit 1
+          fi
+          kubectl exec deploy/app -c php -- id -u | grep -qx 82
+          kubectl exec deploy/app -c nginx -- id -u | grep -qx 101
+          echo "no API token, read-only root, non-root uids"
+
       - name: helm test
         run: helm test app --logs
 
