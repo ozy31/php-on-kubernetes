@@ -79,9 +79,28 @@ helm repo add kedacore https://kedacore.github.io/charts
 helm install keda kedacore/keda -n keda --create-namespace --wait
 helm install app chart --set autoscaling.enabled=true --set image.pullPolicy=Never --wait
 
+helm test app --logs     # smoke pod: /readyz through nginx to php-fpm, /api, 404 on unknown paths
+
 test/graceful-shutdown.sh
 test/autoscale.sh app 120 48 500
 ```
+
+Values most services set beyond the defaults:
+
+```yaml
+envFrom:                         # credentials from Secrets, never in `env`
+  - secretRef: { name: booking-db }
+serviceAccount:                  # only when the app calls AWS (Pod Identity or IRSA)
+  create: true
+priorityClassName: user-facing   # preempt batch work when capacity is short
+podLabels: { team: booking, cost-center: "42" }
+autoscaling:
+  enabled: true
+  scaleDown: { stabilizationWindowSeconds: 300, percentPerMinute: 20 }
+```
+
+All of them are checked by `chart/values.schema.json`: a typo such as
+`envFrom[0].secret` fails at `helm install`, not at runtime.
 
 `kubectl top` in `autoscale.sh` needs metrics-server (on kind:
 `--kubelet-insecure-tls`). Without it the CPU column shows `n/a` and the
@@ -228,7 +247,9 @@ database and API addresses differ per environment.
 
 Both containers run as numeric non-root uids with read-only root
 filesystems, all capabilities dropped and `RuntimeDefault` seccomp. The pod
-does not mount a service account token. opcache uses
+does not mount a service account token, also when `serviceAccount.create` is
+on (the EKS Pod Identity and IRSA credentials come through their own projected
+volumes). The kind e2e checks all of this in the running pod. opcache uses
 `validate_timestamps=0` because the image is immutable. `expose_php` and
 `server_tokens` are off. The Ingress only routes `/api`, so `/internal` and
 `/metrics` stay inside the cluster.
