@@ -1,0 +1,39 @@
+{{- if .Values.tests.enabled }}
+# `helm test <release>`: the release answers through its Service, PHP included.
+# /readyz goes nginx -> php-fpm, so a broken socket or pool fails the test.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "app.name" . }}-smoke
+  labels: {{- include "app.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: curl
+      image: {{ .Values.tests.image | quote }}
+      command:
+        - sh
+        - -ec
+        - |
+          base=http://{{ include "app.name" . }}:{{ .Values.service.port }}
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 2 "$base/readyz"; echo
+          curl -fsS "$base/api"; echo
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$base/nope")
+          [ "$code" = 404 ] || { echo "expected 404 for unknown path, got $code"; exit 1; }
+          echo smoke ok
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 32Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: ["ALL"] }
+{{- end }}

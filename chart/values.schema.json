@@ -274,6 +274,18 @@
         "minProperties": 1,
         "additionalProperties": false
       }
+    },
+    "tests": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   },
   "$defs": {

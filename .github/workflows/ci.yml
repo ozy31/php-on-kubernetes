@@ -148,6 +148,9 @@ jobs:
           done
           kubectl exec curl -- curl -s -o /dev/null -w '%{http_code}\n' http://app/nope | grep -qx 404
 
+      - name: helm test
+        run: helm test app --logs
+
       - name: Graceful shutdown keeps an in-flight request
         run: test/graceful-shutdown.sh app 4000
 

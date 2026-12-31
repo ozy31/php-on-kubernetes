@@ -90,6 +90,11 @@ networkPolicy:
 nodeSelector: {}
 tolerations: []
 
+# `helm test` smoke pod (templates/tests/smoke.yaml).
+tests:
+  enabled: true
+  image: curlimages/curl:8.11.1
+
 # Extra pod metadata, e.g. cost-allocation labels or a Vault/Linkerd annotation.
 # Selector labels are fixed; these never change which pods the Service selects.
 podLabels: {}
